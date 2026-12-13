@@ -6,8 +6,22 @@ import zipfile
 from pathlib import Path
 
 from app.config import Settings
-from app.models import HighlightClip
+from app.models import AspectRatioMode, HighlightClip
 from app.utils import run_command_checked
+
+
+def build_video_filter(aspect_ratio: AspectRatioMode, source_height: int = 0) -> str:
+    """Build the FFmpeg video filter for original framing or 9:16 center-cropped portrait."""
+    if aspect_ratio == "portrait_9_16":
+        if source_height >= 1080:
+            target_w, target_h = 1080, 1920
+        else:
+            target_w, target_h = 720, 1280
+        return (
+            f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={target_w}:{target_h},setsar=1"
+        )
+    return "scale=trunc(iw/2)*2:trunc(ih/2)*2"
 
 
 def render_clip_mp4(
@@ -18,6 +32,8 @@ def render_clip_mp4(
     end_sec: float,
     has_audio: bool,
     settings: Settings,
+    aspect_ratio: AspectRatioMode = "original",
+    source_height: int = 0,
 ) -> int:
     """Cut an H.264/AAC MP4 clip with faststart metadata and generate a poster thumbnail."""
     if not settings.ffmpeg_bin:
@@ -30,6 +46,7 @@ def render_clip_mp4(
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     thumb_path.parent.mkdir(parents=True, exist_ok=True)
 
+    vf_filter = build_video_filter(aspect_ratio, source_height)
     temp_mp4 = out_mp4.with_suffix(".tmp.mp4")
     cmd = [
         settings.ffmpeg_bin,
@@ -43,7 +60,7 @@ def render_clip_mp4(
         "-t",
         f"{duration:.3f}",
         "-vf",
-        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        vf_filter,
         "-c:v",
         "libx264",
         "-preset",
@@ -73,6 +90,8 @@ def render_clip_mp4(
         f"{start_sec + thumb_offset:.3f}",
         "-i",
         str(source_path),
+        "-vf",
+        vf_filter,
         "-frames:v",
         "1",
         "-q:v",

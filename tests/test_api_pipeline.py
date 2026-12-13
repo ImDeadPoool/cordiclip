@@ -148,29 +148,75 @@ def test_full_video_fetch_analyze_clip_trim_and_download(tmp_path: Path, monkeyp
             assert thumb_res.status_code == 200
             assert thumb_res.content[:3] == b"\xff\xd8\xff"
 
-            # 5. Trim clip & verify new MP4 duration updates
+            # 5. Trim clip & convert to portrait 9:16, verifying dimensions & duration
             trim_res = client.post(
                 f"/api/jobs/{job_id}/clips/{clip_id}/trim",
-                json={"start_sec": 2.0, "end_sec": 7.5},
+                json={"start_sec": 2.0, "end_sec": 7.5, "aspect_ratio": "portrait_9_16"},
             )
             assert trim_res.status_code == 200
             trimmed = trim_res.json()
             assert trimmed["version"] == 2
             assert trimmed["duration_sec"] == 5.5
+            assert trimmed["aspect_ratio"] == "portrait_9_16"
+            assert trimmed["filename"].endswith("_9x16.mp4")
 
             trimmed_dl = client.get(f"/api/jobs/{job_id}/clips/{clip_id}/download")
             trimmed_mp4 = tmp_path / "trimmed_clip.mp4"
             trimmed_mp4.write_bytes(trimmed_dl.content)
             trimmed_probe = probe_video(trimmed_mp4, get_settings())
             assert 5.0 <= trimmed_probe["duration_sec"] <= 6.2
+            assert trimmed_probe["width"] == 720
+            assert trimmed_probe["height"] == 1280
 
-            # 6. Create custom clip
+            # 6. Create portrait 9:16 custom clip
             custom_res = client.post(
                 f"/api/jobs/{job_id}/clips/custom",
-                json={"title": "Manual Cut", "start_sec": 10.0, "end_sec": 15.0},
+                json={
+                    "title": "Manual Portrait Cut",
+                    "start_sec": 10.0,
+                    "end_sec": 15.0,
+                    "aspect_ratio": "portrait_9_16",
+                },
             )
             assert custom_res.status_code == 201
-            assert custom_res.json()["source"] == "manual"
+            custom_clip = custom_res.json()
+            assert custom_clip["source"] == "manual"
+            assert custom_clip["aspect_ratio"] == "portrait_9_16"
+            assert custom_clip["filename"].endswith("_9x16.mp4")
+
+            # 6b. Create a full job directly with portrait_9_16 mode
+            portrait_job_res = client.post(
+                "/api/jobs",
+                json={
+                    "url": f"http://127.0.0.1:{port}/demo_talk.mp4",
+                    "clip_count": 1,
+                    "min_clip_sec": 4.0,
+                    "max_clip_sec": 8.0,
+                    "analysis_mode": "local",
+                    "aspect_ratio": "portrait_9_16",
+                },
+            )
+            assert portrait_job_res.status_code == 201
+            p_job_id = portrait_job_res.json()["job_id"]
+            p_deadline = time.monotonic() + 60.0
+            p_job_data = None
+            while time.monotonic() < p_deadline:
+                p_poll = client.get(f"/api/jobs/{p_job_id}").json()
+                if p_poll["status"] in {"completed", "failed"}:
+                    p_job_data = p_poll
+                    break
+                time.sleep(0.4)
+            assert p_job_data is not None and p_job_data["status"] == "completed"
+            assert p_job_data["aspect_ratio"] == "portrait_9_16"
+            p_clip = p_job_data["clips"][0]
+            assert p_clip["aspect_ratio"] == "portrait_9_16"
+            p_dl = client.get(f"/api/jobs/{p_job_id}/clips/{p_clip['id']}/download")
+            p_mp4 = tmp_path / "portrait_job_clip.mp4"
+            p_mp4.write_bytes(p_dl.content)
+            p_probe = probe_video(p_mp4, get_settings())
+            assert p_probe["width"] == 720
+            assert p_probe["height"] == 1280
+            assert client.delete(f"/api/jobs/{p_job_id}").status_code == 200
 
             # 7. Download all as ZIP
             zip_res = client.get(f"/api/jobs/{job_id}/download-all")

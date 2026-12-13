@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 AnalysisMode = Literal["auto", "gemini", "local"]
+AspectRatioMode = Literal["original", "portrait_9_16"]
 JobStatus = Literal["queued", "downloading", "analyzing", "clipping", "completed", "failed"]
 ClipSource = Literal["gemini", "local", "manual"]
 
@@ -19,6 +20,7 @@ class CreateJobRequest(BaseModel):
     min_clip_sec: float = Field(default=12.0, ge=3.0, le=120.0)
     max_clip_sec: float = Field(default=45.0, ge=5.0, le=300.0)
     analysis_mode: AnalysisMode = "auto"
+    aspect_ratio: AspectRatioMode = "original"
     gemini_api_key: str | None = Field(default=None, max_length=512)
 
 
@@ -28,6 +30,7 @@ class TrimClipRequest(BaseModel):
     start_sec: float = Field(..., ge=0.0)
     end_sec: float = Field(..., gt=0.0)
     title: str | None = Field(default=None, max_length=120)
+    aspect_ratio: AspectRatioMode | None = None
 
 
 class CustomClipRequest(BaseModel):
@@ -36,6 +39,7 @@ class CustomClipRequest(BaseModel):
     start_sec: float = Field(..., ge=0.0)
     end_sec: float = Field(..., gt=0.0)
     title: str = Field(default="Custom Highlight", min_length=1, max_length=120)
+    aspect_ratio: AspectRatioMode = "original"
 
 
 class VideoMetadata(BaseModel):
@@ -69,6 +73,7 @@ class HighlightClip(BaseModel):
     file_size_bytes: int = 0
     version: int = 1
     source: ClipSource = "local"
+    aspect_ratio: AspectRatioMode = "original"
 
 
 class JobRecord(BaseModel):
@@ -86,6 +91,7 @@ class JobRecord(BaseModel):
     min_clip_sec: float
     max_clip_sec: float
     analysis_mode: AnalysisMode
+    aspect_ratio: AspectRatioMode = "original"
     engine_used: str | None = None
     video_summary: str | None = None
     fallback_note: str | None = None

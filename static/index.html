@@ -84,6 +84,14 @@
               <option value="local">Local FFmpeg Audio &amp; Scene Analyzer</option>
             </select>
           </label>
+
+          <label class="field">
+            <span>Output Format</span>
+            <select id="aspectRatioSelect">
+              <option value="original" selected>Original Aspect Ratio</option>
+              <option value="portrait_9_16">Portrait 9:16 (Shorts / Reels)</option>
+            </select>
+          </label>
         </div>
       </form>
 
@@ -161,6 +169,13 @@
               <label class="field">
                 <span>Clip Title</span>
                 <input id="customTitleInput" type="text" placeholder="e.g., Key Product Demo" maxlength="120" />
+              </label>
+              <label class="field">
+                <span>Format</span>
+                <select id="customAspectSelect">
+                  <option value="original">Original Aspect Ratio</option>
+                  <option value="portrait_9_16">Portrait 9:16 (Shorts / Reels)</option>
+                </select>
               </label>
               <div class="time-pair">
                 <label class="field">

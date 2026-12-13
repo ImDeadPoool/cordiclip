@@ -13,6 +13,7 @@ from app.clipper import build_clips_zip, render_clip_mp4
 from app.config import JOBS_DIR, get_settings
 from app.downloader import fetch_video, _find_downloaded_source
 from app.models import (
+    AspectRatioMode,
     CreateJobRequest,
     CustomClipRequest,
     HighlightClip,
@@ -124,6 +125,7 @@ class JobManager:
             min_clip_sec=req.min_clip_sec,
             max_clip_sec=req.max_clip_sec,
             analysis_mode=req.analysis_mode,
+            aspect_ratio=req.aspect_ratio,
         )
         with self._lock:
             self._jobs[job_id] = record
@@ -214,10 +216,11 @@ class JobManager:
             )
 
             rendered_clips: list[HighlightClip] = []
+            aspect_suffix = "_9x16" if req.aspect_ratio == "portrait_9_16" else ""
             for idx, cand in enumerate(analysis.highlights, start=1):
                 clip_id = f"clip_{idx:02d}_{uuid.uuid4().hex[:6]}"
                 slug = slugify_filename(cand.title)
-                filename = f"highlight_{idx:02d}_{slug}.mp4"
+                filename = f"highlight_{idx:02d}_{slug}{aspect_suffix}.mp4"
                 out_mp4 = clips_dir / filename
                 thumb_path = thumbs_dir / f"{clip_id}.jpg"
 
@@ -237,6 +240,8 @@ class JobManager:
                     end_sec=cand.end_sec,
                     has_audio=metadata.has_audio,
                     settings=settings,
+                    aspect_ratio=req.aspect_ratio,
+                    source_height=metadata.height,
                 )
 
                 rendered_clips.append(
@@ -255,6 +260,7 @@ class JobManager:
                         file_size_bytes=size_bytes,
                         version=1,
                         source=cand.source,
+                        aspect_ratio=req.aspect_ratio,
                     )
                 )
 
@@ -301,8 +307,10 @@ class JobManager:
 
         job_dir = self._job_dir(job_id)
         new_title = req.title.strip() if req.title and req.title.strip() else clip.title
+        new_aspect: AspectRatioMode = req.aspect_ratio or clip.aspect_ratio
+        aspect_suffix = "_9x16" if new_aspect == "portrait_9_16" else ""
         slug = slugify_filename(new_title)
-        new_filename = f"highlight_{clip.index:02d}_{slug}.mp4"
+        new_filename = f"highlight_{clip.index:02d}_{slug}{aspect_suffix}.mp4"
         out_mp4 = job_dir / "clips" / new_filename
         thumb_path = job_dir / "thumbs" / f"{clip.id}.jpg"
 
@@ -314,9 +322,11 @@ class JobManager:
             end_sec=end_sec,
             has_audio=metadata.has_audio,
             settings=settings,
+            aspect_ratio=new_aspect,
+            source_height=metadata.height,
         )
 
-        # Remove old file if title changed filename
+        # Remove old file if title or format changed filename
         if new_filename != clip.filename:
             old_file = job_dir / "clips" / clip.filename
             if old_file.is_file():
@@ -333,6 +343,7 @@ class JobManager:
                     "filename": new_filename,
                     "file_size_bytes": size_bytes,
                     "version": clip.version + 1,
+                    "aspect_ratio": new_aspect,
                 }
             )
             new_clips = list(job.clips)
@@ -361,8 +372,9 @@ class JobManager:
 
         job_dir = self._job_dir(job_id)
         clip_id = f"clip_custom_{uuid.uuid4().hex[:6]}"
+        aspect_suffix = "_9x16" if req.aspect_ratio == "portrait_9_16" else ""
         slug = slugify_filename(req.title)
-        filename = f"highlight_{next_index:02d}_{slug}.mp4"
+        filename = f"highlight_{next_index:02d}_{slug}{aspect_suffix}.mp4"
         out_mp4 = job_dir / "clips" / filename
         thumb_path = job_dir / "thumbs" / f"{clip_id}.jpg"
 
@@ -374,6 +386,8 @@ class JobManager:
             end_sec=end_sec,
             has_audio=metadata.has_audio,
             settings=settings,
+            aspect_ratio=req.aspect_ratio,
+            source_height=metadata.height,
         )
 
         new_clip = HighlightClip(
@@ -390,6 +404,7 @@ class JobManager:
             file_size_bytes=size_bytes,
             version=1,
             source="manual",
+            aspect_ratio=req.aspect_ratio,
         )
 
         with self._lock:

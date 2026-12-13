@@ -14,6 +14,7 @@ const els = {
   clipCountSelect: document.getElementById("clipCountSelect"),
   durationPresetSelect: document.getElementById("durationPresetSelect"),
   analysisModeSelect: document.getElementById("analysisModeSelect"),
+  aspectRatioSelect: document.getElementById("aspectRatioSelect"),
   submitBtn: document.getElementById("submitBtn"),
   formError: document.getElementById("formError"),
 
@@ -40,6 +41,7 @@ const els = {
   sourceDrawer: document.getElementById("sourceDrawer"),
   sourceVideoPlayer: document.getElementById("sourceVideoPlayer"),
   customTitleInput: document.getElementById("customTitleInput"),
+  customAspectSelect: document.getElementById("customAspectSelect"),
   customStartInput: document.getElementById("customStartInput"),
   customEndInput: document.getElementById("customEndInput"),
   markCustomStartBtn: document.getElementById("markCustomStartBtn"),
@@ -179,10 +181,14 @@ function renderCompletedJob(job) {
   els.sourceDrawer.classList.add("hidden");
 
   els.resExtractorBadge.textContent = (meta?.extractor || "video").toUpperCase();
-  els.resEngineBadge.textContent = job.engine_used || "Highlight Analyzer";
+  const formatLabel = job.aspect_ratio === "portrait_9_16" ? "9:16 Portrait" : "Original Ratio";
+  els.resEngineBadge.textContent = `${job.engine_used || "Highlight Analyzer"} · ${formatLabel}`;
   els.resSpecsBadge.textContent = meta
     ? `${meta.width}×${meta.height} · ${meta.fps}fps · ${fmtTime(meta.duration_sec)}`
     : "";
+  if (els.customAspectSelect) {
+    els.customAspectSelect.value = job.aspect_ratio || "original";
+  }
   els.resVideoTitle.textContent = meta?.title || job.url;
   els.resVideoSummary.textContent = job.video_summary || "";
 
@@ -246,13 +252,18 @@ function renderClipsGrid(job) {
     card.className = "clip-card";
     card.id = `card-${clip.id}`;
 
+    const videoWrap = document.createElement("div");
+    videoWrap.className = "clip-video-wrap";
+
     const video = document.createElement("video");
-    video.className = "clip-video";
+    const isPortrait = clip.aspect_ratio === "portrait_9_16";
+    video.className = isPortrait ? "clip-video portrait" : "clip-video";
     video.controls = true;
     video.preload = "metadata";
     video.poster = `/api/jobs/${job.job_id}/clips/${clip.id}/thumb?v=${clip.version}`;
     video.src = `/api/jobs/${job.job_id}/clips/${clip.id}/stream?v=${clip.version}`;
-    card.appendChild(video);
+    videoWrap.appendChild(video);
+    card.appendChild(videoWrap);
 
     const body = document.createElement("div");
     body.className = "clip-body";
@@ -273,6 +284,11 @@ function renderClipsGrid(job) {
     scoreBadge.className = "badge badge-score";
     scoreBadge.textContent = `Score ${clip.score}/100`;
     leftBadges.appendChild(scoreBadge);
+
+    const ratioBadge = document.createElement("span");
+    ratioBadge.className = "badge";
+    ratioBadge.textContent = isPortrait ? "9:16 Portrait" : "Original";
+    leftBadges.appendChild(ratioBadge);
 
     const timeBadge = document.createElement("span");
     timeBadge.className = "badge badge-subtle mono";
@@ -350,6 +366,21 @@ function renderClipsGrid(job) {
     endNum.value = String(clip.end_sec);
     endRow.append(endLbl, endRange, endNum);
 
+    const formatRow = document.createElement("div");
+    formatRow.className = "trim-format-row";
+    const formatLbl = document.createElement("span");
+    formatLbl.textContent = "Format";
+    const formatSelect = document.createElement("select");
+    const optOrig = document.createElement("option");
+    optOrig.value = "original";
+    optOrig.textContent = "Original";
+    const optPort = document.createElement("option");
+    optPort.value = "portrait_9_16";
+    optPort.textContent = "Portrait 9:16";
+    formatSelect.append(optOrig, optPort);
+    formatSelect.value = clip.aspect_ratio || "original";
+    formatRow.append(formatLbl, formatSelect);
+
     const applyTrimBtn = document.createElement("button");
     applyTrimBtn.type = "button";
     applyTrimBtn.className = "btn btn-secondary btn-xs";
@@ -364,14 +395,16 @@ function renderClipsGrid(job) {
       endRange.value = String(e);
       endNum.value = String(e);
       trimSpanOut.textContent = `Length: ${(e - s).toFixed(1)}s`;
-      const changed = Math.abs(s - clip.start_sec) > 0.05 || Math.abs(e - clip.end_sec) > 0.05;
-      applyTrimBtn.disabled = !changed;
+      const timeChanged = Math.abs(s - clip.start_sec) > 0.05 || Math.abs(e - clip.end_sec) > 0.05;
+      const formatChanged = formatSelect.value !== (clip.aspect_ratio || "original");
+      applyTrimBtn.disabled = !(timeChanged || formatChanged);
     }
 
     startRange.addEventListener("input", () => syncTrimUI(startRange.value, endNum.value));
     startNum.addEventListener("change", () => syncTrimUI(startNum.value, endNum.value));
     endRange.addEventListener("input", () => syncTrimUI(startNum.value, endRange.value));
     endNum.addEventListener("change", () => syncTrimUI(startNum.value, endNum.value));
+    formatSelect.addEventListener("change", () => syncTrimUI(startNum.value, endNum.value));
 
     applyTrimBtn.addEventListener("click", async () => {
       applyTrimBtn.disabled = true;
@@ -384,6 +417,7 @@ function renderClipsGrid(job) {
           body: JSON.stringify({
             start_sec: Number(startNum.value),
             end_sec: Number(endNum.value),
+            aspect_ratio: formatSelect.value,
           }),
         });
         if (!res.ok) {
@@ -402,7 +436,7 @@ function renderClipsGrid(job) {
       }
     });
 
-    trimBox.append(startRow, endRow, applyTrimBtn);
+    trimBox.append(startRow, endRow, formatRow, applyTrimBtn);
     body.appendChild(trimBox);
 
     // Download Footer
@@ -547,6 +581,7 @@ els.submitForm.addEventListener("submit", async (e) => {
   const clipCount = Number(els.clipCountSelect.value);
   const [minSec, maxSec] = els.durationPresetSelect.value.split(",").map(Number);
   const analysisMode = els.analysisModeSelect.value;
+  const aspectRatio = els.aspectRatioSelect.value;
   const geminiKey = getSavedGeminiKey();
 
   els.submitBtn.disabled = true;
@@ -560,6 +595,7 @@ els.submitForm.addEventListener("submit", async (e) => {
         min_clip_sec: minSec,
         max_clip_sec: maxSec,
         analysis_mode: analysisMode,
+        aspect_ratio: aspectRatio,
         gemini_api_key: geminiKey || null,
       }),
     });
@@ -599,6 +635,7 @@ els.createCustomClipBtn.addEventListener("click", async () => {
         title: els.customTitleInput.value.trim() || "Custom Highlight",
         start_sec: Number(els.customStartInput.value),
         end_sec: Number(els.customEndInput.value),
+        aspect_ratio: els.customAspectSelect.value,
       }),
     });
     const data = await res.json();
