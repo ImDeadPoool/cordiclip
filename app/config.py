@@ -74,6 +74,8 @@ class Settings:
     ffprobe_bin: str | None
     ytdlp_bin: str | None
     deno_bin: str | None
+    ytdlp_cookies_file: str | None
+    ytdlp_cookies_content: str | None
 
 
 def get_settings() -> Settings:
@@ -89,4 +91,6 @@ def get_settings() -> Settings:
         ffprobe_bin=find_binary("ffprobe", "Gyan.FFmpeg"),
         ytdlp_bin=find_binary("yt-dlp", "yt-dlp.yt-dlp"),
         deno_bin=find_binary("deno", "DenoLand.Deno"),
+        ytdlp_cookies_file=os.environ.get("YTDLP_COOKIES_FILE") or None,
+        ytdlp_cookies_content=os.environ.get("YTDLP_COOKIES") or None,
     )

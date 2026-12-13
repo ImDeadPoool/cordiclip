@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 import subprocess
@@ -190,19 +192,39 @@ def _find_downloaded_source(dest_dir: Path) -> Path | None:
     return mp4s[0] if mp4s else sorted(candidates, key=lambda p: p.stat().st_size, reverse=True)[0]
 
 
-def _download_with_ytdlp(
+def _prepare_cookies_file(dest_dir: Path, settings: Settings) -> tuple[Path | None, bool]:
+    """Resolve an optional Netscape cookies.txt path from YTDLP_COOKIES_FILE or YTDLP_COOKIES."""
+    if settings.ytdlp_cookies_file:
+        cookie_path = Path(settings.ytdlp_cookies_file)
+        if cookie_path.is_file():
+            return cookie_path, False
+
+    raw = (settings.ytdlp_cookies_content or "").strip()
+    if not raw:
+        return None, False
+
+    decoded = raw
+    if "youtube.com" not in raw and "\t" not in raw:
+        try:
+            decoded = base64.b64decode(raw, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            decoded = raw
+
+    temp_cookies = dest_dir / ".cookies.txt"
+    temp_cookies.write_text(decoded, encoding="utf-8")
+    return temp_cookies, True
+
+
+def _run_ytdlp_attempt(
     url: str,
     dest_dir: Path,
     settings: Settings,
     on_progress: ProgressCallback | None,
-) -> tuple[Path, str, str, list[dict]]:
-    """Fetch an online platform video using yt-dlp and return path, title, extractor, and chapters."""
-    if not settings.ytdlp_bin:
-        raise RuntimeError(
-            "yt-dlp is not installed. Install yt-dlp to download videos from YouTube/platforms, "
-            "or paste a direct .mp4 URL."
-        )
-
+    cookies_path: Path | None,
+    player_clients: str | None = None,
+) -> tuple[int, list[str]]:
+    """Invoke yt-dlp once and stream download progress percentages."""
+    assert settings.ytdlp_bin is not None
     out_template = str(dest_dir / "source.%(ext)s")
     args = [
         settings.ytdlp_bin,
@@ -222,6 +244,10 @@ def _download_with_ytdlp(
         args.extend(["--ffmpeg-location", str(Path(settings.ffmpeg_bin).parent)])
     if settings.deno_bin:
         args.extend(["--js-runtimes", f"deno:{settings.deno_bin}"])
+    if cookies_path:
+        args.extend(["--cookies", str(cookies_path)])
+    if player_clients:
+        args.extend(["--extractor-args", f"youtube:player_client={player_clients}"])
     args.append(url)
 
     proc = subprocess.Popen(
@@ -251,9 +277,76 @@ def _download_with_ytdlp(
                 on_progress(pct, f"Fetching online video ({pct}%)...")
 
     returncode = proc.wait(timeout=900)
-    if returncode != 0:
-        err_msg = " | ".join(lines_tail[-4:]) or f"yt-dlp exited with code {returncode}"
-        raise ValueError(f"Could not download video from link: {err_msg}")
+    return returncode, lines_tail
+
+
+def _format_ytdlp_error(lines_tail: list[str], returncode: int) -> str:
+    """Turn common YouTube datacenter block errors into an actionable explanation."""
+    raw = " | ".join(lines_tail[-4:]) or f"yt-dlp exited with code {returncode}"
+    lower = raw.lower()
+    if any(
+        marker in lower
+        for marker in (
+            "failed to extract any player response",
+            "sign in to confirm",
+            "confirm you're not a bot",
+            "not a bot",
+        )
+    ):
+        return (
+            "YouTube blocked extraction from this server's IP (common on cloud hosts like Render/Railway). "
+            "To fix this: set YTDLP_COOKIES in your host environment variables, OR run CordiClip on your home "
+            "PC/Wi-Fi (HOST=0.0.0.0) and open it on your phone. Direct .mp4 links also work without restriction. "
+            f"[Details: {raw}]"
+        )
+    return f"Could not download video from link: {raw}"
+
+
+def _download_with_ytdlp(
+    url: str,
+    dest_dir: Path,
+    settings: Settings,
+    on_progress: ProgressCallback | None,
+) -> tuple[Path, str, str, list[dict]]:
+    """Fetch an online platform video using yt-dlp and return path, title, extractor, and chapters."""
+    if not settings.ytdlp_bin:
+        raise RuntimeError(
+            "yt-dlp is not installed. Install yt-dlp to download videos from YouTube/platforms, "
+            "or paste a direct .mp4 URL."
+        )
+
+    cookies_path, created_temp_cookies = _prepare_cookies_file(dest_dir, settings)
+    try:
+        returncode, lines_tail = _run_ytdlp_attempt(
+            url, dest_dir, settings, on_progress, cookies_path
+        )
+        if returncode != 0:
+            joined = " ".join(lines_tail).lower()
+            is_youtube_block = (
+                "failed to extract any player response" in joined
+                or "sign in to confirm" in joined
+                or "not a bot" in joined
+            )
+            if is_youtube_block:
+                if on_progress:
+                    on_progress(8, "Retrying extraction with alternate YouTube client...")
+                returncode, lines_tail = _run_ytdlp_attempt(
+                    url,
+                    dest_dir,
+                    settings,
+                    on_progress,
+                    cookies_path,
+                    player_clients="android_vr,ios,mweb,web",
+                )
+
+        if returncode != 0:
+            raise ValueError(_format_ytdlp_error(lines_tail, returncode))
+    finally:
+        if created_temp_cookies and cookies_path and cookies_path.exists():
+            try:
+                cookies_path.unlink()
+            except Exception:
+                pass
 
     source_path = _find_downloaded_source(dest_dir)
     if not source_path:

@@ -240,3 +240,22 @@ def test_gemini_review_parses_highlights_and_falls_back_in_auto_mode(tmp_path: P
     assert fallback_res.fallback_note and "quota exceeded" in fallback_res.fallback_note
     assert len(fallback_res.highlights) >= 1
 
+
+def test_ytdlp_cookies_decoding_and_friendly_block_message(tmp_path: Path):
+    import base64
+    from dataclasses import replace
+    from app.downloader import _format_ytdlp_error, _prepare_cookies_file
+
+    netscape_text = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tPREF\tabc\n"
+    encoded = base64.b64encode(netscape_text.encode("utf-8")).decode("ascii")
+    settings = replace(get_settings(), ytdlp_cookies_file=None, ytdlp_cookies_content=encoded)
+
+    cookie_path, is_temp = _prepare_cookies_file(tmp_path, settings)
+    assert is_temp is True
+    assert cookie_path is not None and cookie_path.read_text(encoding="utf-8") == netscape_text
+
+    friendly = _format_ytdlp_error(["ERROR: [youtube] xyz: Failed to extract any player response"], 1)
+    assert "YTDLP_COOKIES" in friendly
+    assert "cloud hosts" in friendly
+
+

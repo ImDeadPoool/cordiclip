@@ -29,6 +29,12 @@ Because CordiClip runs Python, `ffmpeg`, `yt-dlp`, and `deno` on the backend, it
 - **Railway**: Click **New Project → Deploy from GitHub repo** and Railway builds directly from `Dockerfile`.
 - **Hugging Face Spaces**: Create a **Docker** Space and push/mirror this repo (set `PORT=7860` in Space Variables if needed).
 
+### Note on YouTube Links from Cloud Servers
+
+YouTube frequently blocks unauthenticated requests from shared cloud/datacenter IP addresses (like Render or Railway) with `Failed to extract any player response` or bot checks. Two ways around this:
+1. **Set `YTDLP_COOKIES` on your host**: Export YouTube cookies in Netscape `cookies.txt` format (from an incognito browser session logged into a secondary Google account) and paste the base64-encoded or raw contents into the `YTDLP_COOKIES` environment variable.
+2. **Use from your phone over home Wi-Fi**: Run the server on your PC with `HOST=0.0.0.0` (`$env:HOST="0.0.0.0"; .\.venv\Scripts\python.exe run.py`) and open `http://<your-pc-lan-ip>:8000` on your phone so downloads use your residential internet IP.
+
 ## Running Tests
 
 ```powershell

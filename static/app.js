@@ -102,6 +102,7 @@ async function loadCapabilities() {
     const pills = [
       { label: cap.ffmpeg_ready ? "FFmpeg Ready" : "FFmpeg Missing", ok: cap.ffmpeg_ready },
       { label: cap.ytdlp_ready ? "yt-dlp Ready" : "Direct URLs Only", ok: cap.ytdlp_ready },
+      { label: cap.deno_ready ? "Deno JS Ready" : "No JS Runtime", ok: cap.deno_ready },
       { label: geminiOk ? `Gemini AI Ready` : "Local Analyzer Active", ok: geminiOk },
     ];
 
