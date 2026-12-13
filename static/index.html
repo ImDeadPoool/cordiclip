@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CordiClip — Online Video Highlight Clipper</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">▶</div>
+        <div>
+          <span class="brand-name">CordiClip</span>
+          <span class="brand-tag">Video Highlight Extractor</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="capabilitiesPills" class="cap-pills" aria-live="polite"></div>
+        <button id="openSettingsBtn" type="button" class="btn btn-ghost btn-sm">
+          ⚙ AI &amp; Settings
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Hero / URL Submit Card -->
+    <section class="card hero-card">
+      <div class="hero-copy">
+        <h1>Turn any online video into ready-to-download MP4 highlights</h1>
+        <p>
+          Paste a link from YouTube, Vimeo, TikTok, X, Instagram, or a direct MP4 URL.
+          CordiClip fetches the video, reviews it for standout moments, lets you refine trims,
+          and exports crisp MP4 clips.
+        </p>
+      </div>
+
+      <form id="submitForm" class="submit-form">
+        <div class="url-row">
+          <input
+            id="videoUrlInput"
+            type="url"
+            required
+            placeholder="https://www.youtube.com/watch?v=... or https://example.com/video.mp4"
+            autocomplete="off"
+          />
+          <button id="submitBtn" type="submit" class="btn btn-primary btn-lg">
+            Fetch &amp; Clip Highlights
+          </button>
+        </div>
+
+        <div class="options-grid">
+          <label class="field">
+            <span>Highlight Clips</span>
+            <select id="clipCountSelect">
+              <option value="2">2 clips</option>
+              <option value="3">3 clips</option>
+              <option value="4" selected>4 clips</option>
+              <option value="6">6 clips</option>
+              <option value="8">8 clips</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Clip Length</span>
+            <select id="durationPresetSelect">
+              <option value="8,20">Short (8–20s)</option>
+              <option value="12,45" selected>Standard (12–45s)</option>
+              <option value="20,75">Extended (20–75s)</option>
+              <option value="30,120">Deep Dive (30–120s)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Review Engine</span>
+            <select id="analysisModeSelect">
+              <option value="auto" selected>Auto (Gemini AI → FFmpeg fallback)</option>
+              <option value="gemini">Gemini AI Multimodal Review</option>
+              <option value="local">Local FFmpeg Audio &amp; Scene Analyzer</option>
+            </select>
+          </label>
+        </div>
+      </form>
+
+      <div id="formError" class="alert alert-error hidden" role="alert"></div>
+    </section>
+
+    <!-- Active Job Progress Section -->
+    <section id="progressSection" class="card progress-card hidden" aria-live="polite">
+      <div class="progress-header">
+        <div>
+          <span class="badge badge-accent" id="progressStageBadge">Processing</span>
+          <h2 id="progressTitle">Preparing video...</h2>
+          <p id="progressDetail" class="muted"></p>
+        </div>
+        <div class="progress-pct" id="progressPct">0%</div>
+      </div>
+
+      <div class="progress-track">
+        <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+      </div>
+
+      <div class="stepper" id="pipelineStepper">
+        <div class="step" data-step="downloading">1. Fetch Video</div>
+        <div class="step" data-step="analyzing">2. Review Moments</div>
+        <div class="step" data-step="clipping">3. Render MP4s</div>
+        <div class="step" data-step="completed">4. Download Ready</div>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <section id="resultsSection" class="results-section hidden">
+      <div class="card summary-card">
+        <div class="summary-top">
+          <div class="summary-meta">
+            <div class="badge-row">
+              <span id="resExtractorBadge" class="badge"></span>
+              <span id="resEngineBadge" class="badge badge-accent"></span>
+              <span id="resSpecsBadge" class="badge badge-subtle"></span>
+            </div>
+            <h2 id="resVideoTitle"></h2>
+            <p id="resVideoSummary" class="summary-text"></p>
+            <p id="resFallbackNote" class="fallback-note hidden"></p>
+          </div>
+
+          <div class="summary-actions">
+            <a id="downloadAllBtn" class="btn btn-primary" href="#" download>
+              ⬇ Download All MP4s (.zip)
+            </a>
+            <button id="toggleSourceDrawerBtn" type="button" class="btn btn-ghost">
+              🎞 Review Full Video / Custom Clip
+            </button>
+          </div>
+        </div>
+
+        <!-- Visual Timeline Map -->
+        <div class="timeline-wrap">
+          <div class="timeline-header">
+            <span class="muted">Highlight Map across Source Video</span>
+            <span id="timelineDurationLabel" class="mono muted"></span>
+          </div>
+          <div id="timelineBar" class="timeline-bar"></div>
+        </div>
+
+        <!-- Expandable Full Source Video & Custom Clipper -->
+        <div id="sourceDrawer" class="source-drawer hidden">
+          <div class="source-drawer-grid">
+            <div class="source-player-wrap">
+              <video id="sourceVideoPlayer" controls preload="metadata"></video>
+            </div>
+            <div class="custom-clip-panel">
+              <h3>Cut an Extra Custom MP4 Clip</h3>
+              <p class="muted">
+                Scrub the full video on the left and capture any additional moment as an MP4.
+              </p>
+              <label class="field">
+                <span>Clip Title</span>
+                <input id="customTitleInput" type="text" placeholder="e.g., Key Product Demo" maxlength="120" />
+              </label>
+              <div class="time-pair">
+                <label class="field">
+                  <span>Start (sec)</span>
+                  <div class="input-with-btn">
+                    <input id="customStartInput" type="number" min="0" step="0.5" value="0" />
+                    <button id="markCustomStartBtn" type="button" class="btn btn-ghost btn-xs">Now</button>
+                  </div>
+                </label>
+                <label class="field">
+                  <span>End (sec)</span>
+                  <div class="input-with-btn">
+                    <input id="customEndInput" type="number" min="1" step="0.5" value="15" />
+                    <button id="markCustomEndBtn" type="button" class="btn btn-ghost btn-xs">Now</button>
+                  </div>
+                </label>
+              </div>
+              <button id="createCustomClipBtn" type="button" class="btn btn-primary">
+                ✂ Render Custom MP4
+              </button>
+              <div id="customClipMsg" class="muted small-msg"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="clips-header">
+        <h2>Highlight MP4 Clips (<span id="clipsCountLabel">0</span>)</h2>
+        <span class="muted">Preview, fine-tune start/end trims, or download individual MP4 files.</span>
+      </div>
+
+      <div id="clipsGrid" class="clips-grid"></div>
+    </section>
+
+    <!-- Recent Jobs History -->
+    <section class="card history-card">
+      <div class="history-header">
+        <h3>Recent Videos</h3>
+        <button id="refreshHistoryBtn" type="button" class="btn btn-ghost btn-xs">Refresh</button>
+      </div>
+      <div id="historyList" class="history-list">
+        <p class="muted">No processed videos yet.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="settingsTitle">AI Highlight Review Settings</h3>
+        <button id="closeSettingsBtn" type="button" class="btn btn-ghost btn-xs">✕</button>
+      </div>
+      <p class="muted">
+        Add your Google Gemini API key to have Gemini visually and audibly review each video for
+        high-impact highlights. Leave blank to use the server <code>.env</code> key (if configured)
+        or the built-in Local FFmpeg Audio &amp; Scene Analyzer.
+      </p>
+      <label class="field">
+        <span>Gemini API Key (saved only in your browser's localStorage)</span>
+        <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+      </label>
+      <div class="modal-actions">
+        <button id="clearKeyBtn" type="button" class="btn btn-ghost">Clear Saved Key</button>
+        <button id="saveKeyBtn" type="button" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

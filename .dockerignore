@@ -1,0 +1,12 @@
+.venv/
+.git/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+data/
+tests/
+*.mp4
+*.mkv
+*.webm
+*.zip
