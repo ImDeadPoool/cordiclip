@@ -11,6 +11,7 @@ const els = {
 
   submitForm: document.getElementById("submitForm"),
   videoUrlInput: document.getElementById("videoUrlInput"),
+  pasteUrlBtn: document.getElementById("pasteUrlBtn"),
   clipCountSelect: document.getElementById("clipCountSelect"),
   durationPresetSelect: document.getElementById("durationPresetSelect"),
   analysisModeSelect: document.getElementById("analysisModeSelect"),
@@ -259,6 +260,7 @@ function renderClipsGrid(job) {
     const isPortrait = clip.aspect_ratio === "portrait_9_16";
     video.className = isPortrait ? "clip-video portrait" : "clip-video";
     video.controls = true;
+    video.playsInline = true;
     video.preload = "metadata";
     video.poster = `/api/jobs/${job.job_id}/clips/${clip.id}/thumb?v=${clip.version}`;
     video.src = `/api/jobs/${job.job_id}/clips/${clip.id}/stream?v=${clip.version}`;
@@ -573,6 +575,24 @@ async function loadHistory() {
 }
 
 // Event Listeners
+els.pasteUrlBtn.addEventListener("click", async () => {
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      const text = await navigator.clipboard.readText();
+      if (text && text.trim()) {
+        els.videoUrlInput.value = text.trim();
+        els.videoUrlInput.focus();
+        showFormError("");
+        return;
+      }
+    }
+  } catch (_) {
+    // Clipboard read blocked by browser permissions
+  }
+  els.videoUrlInput.focus();
+  els.videoUrlInput.select();
+});
+
 els.submitForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   showFormError("");

@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b11" />
   <title>CordiClip — Online Video Highlight Clipper</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
@@ -42,14 +43,21 @@
 
       <form id="submitForm" class="submit-form">
         <div class="url-row">
-          <input
-            id="videoUrlInput"
-            type="url"
-            required
-            placeholder="https://www.youtube.com/watch?v=... or https://example.com/video.mp4"
-            autocomplete="off"
-          />
-          <button id="submitBtn" type="submit" class="btn btn-primary btn-lg">
+          <div class="url-input-wrap">
+            <input
+              id="videoUrlInput"
+              type="url"
+              inputmode="url"
+              enterkeyhint="go"
+              required
+              placeholder="Paste YouTube, TikTok, Vimeo, or MP4 link..."
+              autocomplete="off"
+            />
+            <button id="pasteUrlBtn" type="button" class="btn btn-ghost btn-xs paste-btn" title="Paste link from clipboard">
+              Paste
+            </button>
+          </div>
+          <button id="submitBtn" type="submit" class="btn btn-primary btn-lg submit-cta">
             Fetch &amp; Clip Highlights
           </button>
         </div>
@@ -159,7 +167,7 @@
         <div id="sourceDrawer" class="source-drawer hidden">
           <div class="source-drawer-grid">
             <div class="source-player-wrap">
-              <video id="sourceVideoPlayer" controls preload="metadata"></video>
+              <video id="sourceVideoPlayer" controls playsinline preload="metadata"></video>
             </div>
             <div class="custom-clip-panel">
               <h3>Cut an Extra Custom MP4 Clip</h3>
